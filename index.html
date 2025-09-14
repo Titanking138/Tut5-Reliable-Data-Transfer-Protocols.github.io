@@ -1,0 +1,801 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Networking Protocols Tutorial</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f0f4f8;
+            color: #1e293b;
+        }
+        .slide {
+            display: none;
+            /* min-height: 80vh; -- REMOVED to prevent large empty space on short slides */
+        }
+        .slide.active {
+            display: block;
+        }
+        .slide-container {
+            max-width: 1000px;
+            margin: 2rem auto;
+            padding: 2rem;
+            background-color: white;
+            border-radius: 1rem;
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+            /* ADDED flex properties to control layout */
+            display: flex;
+            flex-direction: column;
+            min-height: calc(100vh - 4rem); /* Ensure container fills the screen height */
+        }
+        /* ADDED to make the content area expand and push navigation to the bottom */
+        #slides {
+            flex-grow: 1;
+        }
+        .progress-bar-container {
+            width: 100%;
+            background-color: #e5e7eb;
+            border-radius: 9999px;
+            height: 8px;
+        }
+        .progress-bar {
+            background-color: #3b82f6;
+            height: 8px;
+            border-radius: 9999px;
+            transition: width 0.3s ease-in-out;
+        }
+        .packet {
+            width: 50px;
+            height: 70px;
+            border-radius: 8px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            font-weight: 600;
+            font-size: 0.9rem;
+            position: absolute;
+            transition: all 0.5s ease-in-out;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+        .packet .seq { font-size: 1.2rem; }
+        .packet-sent { background-color: #dbeafe; border: 2px solid #93c5fd; color: #1e40af; }
+        .packet-ack { background-color: #dcfce7; border: 2px solid #86efac; color: #166534; }
+        .packet-lost { background-color: #fee2e2; border: 2px solid #fca5a5; color: #991b1b; transform: scale(0.9); opacity: 0.5; }
+        .packet-buffered { background-color: #fef9c3; border: 2px solid #fde047; color: #854d0e; }
+        .packet-timeout { background-color: #f3e8ff; border: 2px solid #c084fc; color: #581c87;}
+
+        .window {
+            border: 3px dashed #60a5fa;
+            position: absolute;
+            height: 90px;
+            top: -10px;
+            transition: left 0.5s ease-in-out;
+        }
+        .timeline {
+            position: relative;
+            height: 250px;
+        }
+        .scenario-controls button {
+            transition: all 0.2s ease;
+        }
+         .scenario-controls button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+        }
+        .scenario-controls button:active {
+            transform: translateY(0);
+        }
+    </style>
+</head>
+<body class="p-4 md:p-8">
+
+    <div class="slide-container">
+        <h1 class="text-3xl md:text-4xl font-bold text-center text-blue-600 mb-4">Tutorial: Reliable Data Transfer Protocols</h1>
+        <p class="text-center text-slate-500 mb-8">Understanding TCP, UDP, Go-Back-N, and Selective Repeat</p>
+
+        <!-- Progress Bar -->
+        <div class="progress-bar-container mb-8">
+            <div id="progressBar" class="progress-bar"></div>
+        </div>
+
+        <!-- Slides -->
+        <div id="slides">
+
+            <!-- Slide 1: Title -->
+            <div class="slide active text-center">
+                <h2 class="text-2xl md:text-3xl font-bold mb-4">Welcome!</h2>
+                <p class="text-lg text-slate-600">This presentation will cover the key differences between TCP and UDP, and then dive into the mechanics of two important reliable data transfer protocols: Go-Back-N and Selective Repeat.</p>
+                <img src="https://placehold.co/800x400/3b82f6/ffffff?text=Networking+Protocols" alt="Networking Diagram" class="mt-8 rounded-lg mx-auto">
+            </div>
+
+            <!-- Slide 2: TCP vs UDP Intro -->
+            <div class="slide">
+                <h2 class="text-2xl md:text-3xl font-bold mb-6 border-b pb-2">TCP vs. UDP: The Two Pillars of Transport</h2>
+                <p class="text-lg mb-4">The Transport Layer is responsible for process-to-process communication. The two main protocols it uses are TCP and UDP, each with distinct features and trade-offs.</p>
+                <div class="grid md:grid-cols-2 gap-6 text-center">
+                    <div class="bg-blue-50 p-6 rounded-lg">
+                        <h3 class="text-xl font-semibold text-blue-700">TCP (Transmission Control Protocol)</h3>
+                        <p class="mt-2">The "Reliable" one. Think of it as a registered postal service. It guarantees delivery, ensures letters arrive in order, and confirms their receipt.</p>
+                    </div>
+                    <div class="bg-amber-50 p-6 rounded-lg">
+                        <h3 class="text-xl font-semibold text-amber-700">UDP (User Datagram Protocol)</h3>
+                        <p class="mt-2">The "Fast" one. Think of it as a standard postcard. You send it and hope for the best. It's quick and simple, but offers no guarantees.</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Slide 3: TCP vs UDP Comparison Table -->
+            <div class="slide">
+                 <h2 class="text-2xl md:text-3xl font-bold mb-4">Feature-by-Feature Comparison</h2>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr>
+                                <th class="border-b-2 p-4 bg-slate-100 font-semibold">Feature</th>
+                                <th class="border-b-2 p-4 bg-blue-100 font-semibold text-blue-800">TCP</th>
+                                <th class="border-b-2 p-4 bg-amber-100 font-semibold text-amber-800">UDP</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td class="border-b p-4 font-medium">Connection</td>
+                                <td class="border-b p-4">Connection-oriented (requires a handshake)</td>
+                                <td class="border-b p-4">Connectionless (no handshake)</td>
+                            </tr>
+                            <tr>
+                                <td class="border-b p-4 font-medium">Reliability</td>
+                                <td class="border-b p-4">Highly reliable (error checking, acknowledgements)</td>
+                                <td class="border-b p-4">Unreliable (no error checking or ACKs)</td>
+                            </tr>
+                            <tr>
+                                <td class="border-b p-4 font-medium">Ordering</td>
+                                <td class="border-b p-4">Guarantees ordered delivery of data</td>
+                                <td class="border-b p-4">No guaranteed order</td>
+                            </tr>
+                            <tr>
+                                <td class="border-b p-4 font-medium">Speed</td>
+                                <td class="border-b p-4">Slower due to overhead of reliability features</td>
+                                <td class="border-b p-4">Faster due to minimal overhead</td>
+                            </tr>
+                            <tr>
+                                <td class="border-b p-4 font-medium">Header Size</td>
+                                <td class="border-b p-4">20 bytes</td>
+                                <td class="border-b p-4">8 bytes</td>
+                            </tr>
+                             <tr>
+                                <td class="border-b p-4 font-medium">Flow & Congestion Control</td>
+                                <td class="border-b p-4">Yes (prevents overwhelming the receiver/network)</td>
+                                <td class="border-b p-4">No</td>
+                            </tr>
+                            <tr>
+                                <td class="p-4 font-medium">Use Cases</td>
+                                <td class="p-4">Web browsing (HTTP), Email (SMTP), File Transfer (FTP)</td>
+                                <td class="p-4">Video Streaming, Online Gaming, DNS, VoIP</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Slide 4: TCP Handshake Example -->
+            <div class="slide">
+                <h2 class="text-2xl md:text-3xl font-bold mb-4">Example: TCP's Three-Way Handshake</h2>
+                <p class="mb-6">Before any data is sent, TCP establishes a reliable connection using a three-step process.</p>
+                <div class="space-y-4">
+                    <div class="flex items-center justify-between">
+                        <div class="text-center">
+                            <div class="w-24 h-24 bg-blue-500 text-white rounded-full flex items-center justify-center mx-auto">Client</div>
+                        </div>
+                        <div class="flex-grow text-center">
+                            <p class="font-semibold">1. SYN (Synchronize)</p>
+                            <div class="w-full bg-slate-200 rounded-full h-1.5"><div class="bg-blue-600 h-1.5 rounded-full" style="width: 100%"></div></div>
+                            <p class="text-sm text-slate-500">"Hello, I want to connect. My sequence number is X."</p>
+                        </div>
+                        <div class="text-center">
+                            <div class="w-24 h-24 bg-slate-600 text-white rounded-full flex items-center justify-center mx-auto">Server</div>
+                        </div>
+                    </div>
+                     <div class="flex items-center justify-between">
+                        <div class="text-center">
+                             <div class="w-24 h-24 bg-blue-500 text-white rounded-full flex items-center justify-center mx-auto">Client</div>
+                        </div>
+                        <div class="flex-grow text-center">
+                            <p class="font-semibold">2. SYN-ACK (Synchronize-Acknowledge)</p>
+                            <div class="w-full bg-slate-200 rounded-full h-1.5"><div class="bg-slate-600 h-1.5 rounded-full" style="width: 100%"></div></div>
+                            <p class="text-sm text-slate-500">"I hear you. I acknowledge your number X. My sequence number is Y."</p>
+                        </div>
+                         <div class="text-center">
+                            <div class="w-24 h-24 bg-slate-600 text-white rounded-full flex items-center justify-center mx-auto">Server</div>
+                        </div>
+                    </div>
+                     <div class="flex items-center justify-between">
+                        <div class="text-center">
+                             <div class="w-24 h-24 bg-blue-500 text-white rounded-full flex items-center justify-center mx-auto">Client</div>
+                        </div>
+                        <div class="flex-grow text-center">
+                            <p class="font-semibold">3. ACK (Acknowledge)</p>
+                            <div class="w-full bg-slate-200 rounded-full h-1.5"><div class="bg-blue-600 h-1.5 rounded-full" style="width: 100%"></div></div>
+                            <p class="text-sm text-slate-500">"Got it. I acknowledge your number Y. Let's start talking."</p>
+                        </div>
+                         <div class="text-center">
+                             <div class="w-24 h-24 bg-slate-600 text-white rounded-full flex items-center justify-center mx-auto">Server</div>
+                        </div>
+                    </div>
+                </div>
+                <p class="mt-6 text-center bg-green-100 p-3 rounded-md text-green-800">Connection is now established and data can be transferred reliably!</p>
+            </div>
+            
+            <!-- Slide 5: UDP "Handshake" Example -->
+            <div class="slide">
+                <h2 class="text-2xl md:text-3xl font-bold mb-4">Example: UDP's "Fire and Forget"</h2>
+                <p class="mb-6">UDP skips the formalities. It just sends the data, which is why it's faster but less reliable.</p>
+                <div class="space-y-4">
+                    <div class="flex items-center justify-between">
+                        <div class="text-center">
+                            <div class="w-24 h-24 bg-amber-500 text-white rounded-full flex items-center justify-center mx-auto">Client</div>
+                        </div>
+                        <div class="flex-grow text-center">
+                            <p class="font-semibold">1. Data</p>
+                            <div class="w-full bg-slate-200 rounded-full h-1.5"><div class="bg-amber-600 h-1.5 rounded-full" style="width: 100%"></div></div>
+                            <p class="text-sm text-slate-500">"Here's packet 1!"</p>
+                        </div>
+                        <div class="text-center">
+                            <div class="w-24 h-24 bg-slate-600 text-white rounded-full flex items-center justify-center mx-auto">Server</div>
+                        </div>
+                    </div>
+                    <div class="flex items-center justify-between">
+                        <div class="text-center">
+                             <div class="w-24 h-24 bg-amber-500 text-white rounded-full flex items-center justify-center mx-auto">Client</div>
+                        </div>
+                        <div class="flex-grow text-center">
+                            <p class="font-semibold">2. Data</p>
+                            <div class="w-full bg-slate-200 rounded-full h-1.5"><div class="bg-amber-600 h-1.5 rounded-full" style="width: 100%"></div></div>
+                            <p class="text-sm text-slate-500">"Here's packet 2!"</p>
+                        </div>
+                         <div class="text-center">
+                            <div class="w-24 h-24 bg-slate-600 text-white rounded-full flex items-center justify-center mx-auto">Server</div>
+                        </div>
+                    </div>
+                </div>
+                <p class="mt-6 text-center bg-red-100 p-3 rounded-md text-red-800">No connection setup. No guarantee of delivery. No confirmation.</p>
+            </div>
+
+            <!-- Slide 6: Intro to Sliding Window Protocols -->
+            <div class="slide">
+                <h2 class="text-2xl md:text-3xl font-bold mb-4">How Do We Make Unreliable Channels Reliable?</h2>
+                <p class="text-lg mb-4">TCP's reliability doesn't come from magic. It's built on protocols that handle errors. We'll explore two fundamental <span class="font-semibold text-blue-600">Sliding Window Protocols</span>:</p>
+                <ul class="list-disc list-inside space-y-2 text-lg">
+                    <li><span class="font-semibold">Go-Back-N (GBN):</span> Simpler, but can be inefficient.</li>
+                    <li><span class="font-semibold">Selective Repeat (SR):</span> More complex, but more efficient.</li>
+                </ul>
+                <p class="mt-6 text-slate-600">These protocols allow the sender to transmit multiple packets (<span class="font-semibold">the "window"</span>) before waiting for an acknowledgement, which is much more efficient than sending one packet at a time (Stop-and-Wait).</p>
+                 <img src="https://placehold.co/800x300/e0f2fe/0891b2?text=Sender+Window+--%3E" alt="Sliding Window Concept" class="mt-8 rounded-lg mx-auto">
+            </div>
+
+            <!-- Slide 7: Go-Back-N Explained -->
+            <div class="slide">
+                <h2 class="text-2xl md:text-3xl font-bold mb-4">Go-Back-N (GBN) Protocol</h2>
+                <div class="grid md:grid-cols-2 gap-6">
+                    <div>
+                        <h3 class="font-semibold text-lg">Key Concepts:</h3>
+                        <ul class="list-disc list-inside space-y-2 mt-2">
+                            <li><span class="font-semibold">Sender Window (Size N):</span> Can send up to N packets without waiting for an ACK.</li>
+                            <li><span class="font-semibold">Cumulative ACKs:</span> The receiver sends ACK(n) to confirm it has correctly received all packets up to and including packet <span class="font-mono">n-1</span>. It is expecting packet <span class="font-mono">n</span> next.</li>
+                            <li><span class="font-semibold">Single Timer:</span> The sender maintains one timer for the oldest unacknowledged packet.</li>
+                             <li><span class="font-semibold">Receiver Behavior:</span> Discards any out-of-order packets. If it expects packet 3 but receives packet 4, it discards 4.</li>
+                        </ul>
+                    </div>
+                    <div>
+                        <h3 class="font-semibold text-lg">What happens on Packet Loss?</h3>
+                        <p class="mt-2">If the timer for the oldest packet expires (because its ACK wasn't received in time), the sender assumes that packet and all subsequent packets were lost.</p>
+                        <p class="mt-4 bg-red-100 p-4 rounded-lg text-red-800 font-semibold">It "Goes Back" and retransmits everything from the lost packet onwards, even packets that might have arrived successfully.</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Slide 8: Go-Back-N Example -->
+            <div class="slide">
+                <h2 class="text-2xl md:text-3xl font-bold mb-4">Go-Back-N: Live Example</h2>
+                <p class="mb-2">Window Size (N) = 4. Watch how GBN handles packet loss.</p>
+                <div class="flex justify-center space-x-2 mb-4 scenario-controls" id="gbn-controls">
+                     <button onclick="gbn_runScenario('normal')" class="bg-blue-500 text-white px-4 py-2 rounded-lg font-semibold">Normal Flow</button>
+                    <button onclick="gbn_runScenario('loss')" class="bg-red-500 text-white px-4 py-2 rounded-lg font-semibold">Packet 2 Lost</button>
+                    <button onclick="gbn_runScenario('ack_loss')" class="bg-amber-500 text-white px-4 py-2 rounded-lg font-semibold">ACK 3 Lost</button>
+                    <button onclick="gbn_reset()" class="bg-gray-500 text-white px-4 py-2 rounded-lg font-semibold">Reset</button>
+                </div>
+                <div class="w-full bg-gray-100 p-4 rounded-lg">
+                    <!-- Sender -->
+                    <div class="mb-4">
+                        <p class="font-bold">Sender</p>
+                        <div class="timeline" id="gbn_sender_timeline">
+                            <!-- Packets and window will be generated here -->
+                        </div>
+                    </div>
+                    <!-- Receiver -->
+                    <div>
+                        <p class="font-bold">Receiver</p>
+                        <div class="timeline" id="gbn_receiver_timeline">
+                             <!-- ACKs will be generated here -->
+                        </div>
+                    </div>
+                </div>
+                 <div id="gbn-log" class="mt-4 p-3 bg-slate-800 text-white font-mono rounded-md h-24 overflow-y-auto text-sm"></div>
+            </div>
+
+            <!-- Slide 9: Selective Repeat Explained -->
+            <div class="slide">
+                <h2 class="text-2xl md:text-3xl font-bold mb-4">Selective Repeat (SR) Protocol</h2>
+                 <div class="grid md:grid-cols-2 gap-6">
+                    <div>
+                        <h3 class="font-semibold text-lg">Key Concepts:</h3>
+                        <ul class="list-disc list-inside space-y-2 mt-2">
+                           <li><span class="font-semibold">Sender & Receiver Windows:</span> Both sender and receiver maintain a window of size N.</li>
+                            <li><span class="font-semibold">Individual ACKs:</span> The receiver sends an ACK for each individual packet it receives correctly.</li>
+                            <li><span class="font-semibold">Multiple Timers:</span> The sender maintains one timer for each unacknowledged packet in its window.</li>
+                             <li><span class="font-semibold">Receiver Buffering:</span> The receiver ACKs and buffers out-of-order packets that fall within its window.</li>
+                        </ul>
+                    </div>
+                    <div>
+                        <h3 class="font-semibold text-lg">What happens on Packet Loss?</h3>
+                        <p class="mt-2">If the timer for a specific packet expires, the sender assumes only that one packet was lost.</p>
+                        <p class="mt-4 bg-green-100 p-4 rounded-lg text-green-800 font-semibold">It <span class="italic">selectively repeats</span> by retransmitting only the lost packet. This is much more efficient than GBN.</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Slide 10: Selective Repeat Example -->
+            <div class="slide">
+                <h2 class="text-2xl md:text-3xl font-bold mb-4">Selective Repeat: Live Example</h2>
+                <p class="mb-2">Window Size (N) = 4. Compare this to the GBN example.</p>
+                <div class="flex justify-center space-x-2 mb-4 scenario-controls" id="sr-controls">
+                     <button onclick="sr_runScenario('normal')" class="bg-blue-500 text-white px-4 py-2 rounded-lg font-semibold">Normal Flow</button>
+                    <button onclick="sr_runScenario('loss')" class="bg-red-500 text-white px-4 py-2 rounded-lg font-semibold">Packet 2 Lost</button>
+                     <button onclick="sr_runScenario('ack_loss')" class="bg-amber-500 text-white px-4 py-2 rounded-lg font-semibold">ACK 3 Lost</button>
+                    <button onclick="sr_reset()" class="bg-gray-500 text-white px-4 py-2 rounded-lg font-semibold">Reset</button>
+                </div>
+                <div class="w-full bg-gray-100 p-4 rounded-lg">
+                    <!-- Sender -->
+                    <div class="mb-4">
+                        <p class="font-bold">Sender</p>
+                        <div class="timeline" id="sr_sender_timeline">
+                            <!-- Packets and window will be generated here -->
+                        </div>
+                    </div>
+                    <!-- Receiver -->
+                    <div>
+                        <p class="font-bold">Receiver</p>
+                        <div class="timeline" id="sr_receiver_timeline">
+                             <!-- ACKs will be generated here -->
+                        </div>
+                    </div>
+                </div>
+                <div id="sr-log" class="mt-4 p-3 bg-slate-800 text-white font-mono rounded-md h-24 overflow-y-auto text-sm"></div>
+            </div>
+
+            <!-- Slide 11: Summary -->
+            <div class="slide">
+                <h2 class="text-2xl md:text-3xl font-bold mb-4">Summary</h2>
+                <div class="space-y-4">
+                    <div class="bg-slate-50 p-4 rounded-lg">
+                        <h3 class="font-semibold text-lg">TCP vs. UDP</h3>
+                        <p>Choose <span class="text-blue-600 font-bold">TCP</span> when reliability and order are critical (web, email). Choose <span class="text-amber-600 font-bold">UDP</span> when speed is king and some data loss is acceptable (streaming, gaming).</p>
+                    </div>
+                     <div class="bg-slate-50 p-4 rounded-lg">
+                        <h3 class="font-semibold text-lg">Go-Back-N</h3>
+                        <p>A simpler reliable protocol that uses cumulative ACKs. It's less efficient on lossy networks because it retransmits many packets, even those that arrived successfully.</p>
+                    </div>
+                     <div class="bg-slate-50 p-4 rounded-lg">
+                        <h3 class="font-semibold text-lg">Selective Repeat</h3>
+                        <p>A more complex but efficient protocol. It uses individual ACKs and buffers out-of-order packets, retransmitting only what was actually lost. It's preferred for networks with higher error rates.</p>
+                    </div>
+                </div>
+            </div>
+             <!-- Slide 12: End -->
+            <div class="slide text-center">
+                <h2 class="text-2xl md:text-3xl font-bold mb-4">Thank You!</h2>
+                <p class="text-lg text-slate-600">You've completed the tutorial on transport layer and reliable data transfer protocols. Feel free to go back and review the examples.</p>
+                 <img src="https://placehold.co/800x400/84cc16/ffffff?text=Q%26A" alt="Q&A" class="mt-8 rounded-lg mx-auto">
+            </div>
+
+        </div>
+
+        <!-- Navigation -->
+        <div class="flex justify-between mt-8">
+            <button id="prevBtn" class="bg-slate-500 text-white px-6 py-2 rounded-lg font-semibold hover:bg-slate-600 transition disabled:opacity-50 disabled:cursor-not-allowed">Previous</button>
+            <div id="slide-counter" class="text-slate-600 font-medium self-center"></div>
+            <button id="nextBtn" class="bg-blue-500 text-white px-6 py-2 rounded-lg font-semibold hover:bg-blue-600 transition">Next</button>
+        </div>
+    </div>
+
+    <script>
+        // --- Slideshow Logic ---
+        const slides = document.querySelectorAll('.slide');
+        const prevBtn = document.getElementById('prevBtn');
+        const nextBtn = document.getElementById('nextBtn');
+        const progressBar = document.getElementById('progressBar');
+        const slideCounter = document.getElementById('slide-counter');
+        let currentSlide = 0;
+
+        function showSlide(n) {
+            slides.forEach(slide => slide.classList.remove('active'));
+            slides[n].classList.add('active');
+            updateControls();
+            updateProgressBar();
+        }
+
+        function updateControls() {
+            prevBtn.disabled = currentSlide === 0;
+            if (currentSlide === slides.length - 1) {
+                nextBtn.textContent = 'Finish';
+            } else {
+                nextBtn.textContent = 'Next';
+            }
+            slideCounter.textContent = `Slide ${currentSlide + 1} of ${slides.length}`;
+        }
+        
+        function updateProgressBar() {
+            const percentage = ((currentSlide + 1) / slides.length) * 100;
+            progressBar.style.width = `${percentage}%`;
+        }
+
+        prevBtn.addEventListener('click', () => {
+            if (currentSlide > 0) {
+                currentSlide--;
+                showSlide(currentSlide);
+            }
+        });
+
+        nextBtn.addEventListener('click', () => {
+            if (currentSlide < slides.length - 1) {
+                currentSlide++;
+                showSlide(currentSlide);
+            } else {
+                // Optional: Handle finish action, e.g., restart
+                currentSlide = 0;
+                showSlide(currentSlide);
+            }
+        });
+
+        showSlide(currentSlide);
+
+        // --- Protocol Simulation Logic ---
+        const PACKET_WIDTH = 60;
+        const PACKET_SPACING = 70;
+        
+        // --- Go-Back-N ---
+        const gbnSender = document.getElementById('gbn_sender_timeline');
+        const gbnReceiver = document.getElementById('gbn_receiver_timeline');
+        const gbnLog = document.getElementById('gbn-log');
+        const GBN_WINDOW_SIZE = 4;
+        let gbnState = {};
+
+        function gbn_log(message) {
+            gbnLog.innerHTML += `<div>> ${message}</div>`;
+            gbnLog.scrollTop = gbnLog.scrollHeight;
+        }
+
+        function gbn_createPacket(id, timeline, type, text) {
+            const packet = document.createElement('div');
+            // CORRECTED: Use a static, unique ID for each packet
+            packet.id = `gbn-pkt-${id}`;
+            packet.className = `packet ${type}`;
+            packet.innerHTML = `<span class="seq">${id}</span><span>${text}</span>`;
+            packet.style.left = `${(id-1) * PACKET_SPACING}px`;
+            packet.style.top = '20px';
+            timeline.appendChild(packet);
+            return packet;
+        }
+
+        function gbn_init() {
+            gbnSender.innerHTML = '';
+            gbnReceiver.innerHTML = '';
+            gbnLog.innerHTML = '';
+            gbnState = {
+                senderBase: 1,
+                nextSeqNum: 1,
+                receiverExpected: 1,
+                packets: [],
+                running: false
+            };
+            for(let i=1; i<=10; i++) {
+                // The type 'packet-sent' is now just for initial styling
+                gbnState.packets.push(gbn_createPacket(i, gbnSender, 'packet-sent', 'Pkt'));
+            }
+            const window = document.createElement('div');
+            window.id = 'gbn_window';
+            window.className = 'window';
+            window.style.width = `${GBN_WINDOW_SIZE * PACKET_SPACING - 10}px`;
+            gbnSender.appendChild(window);
+            gbn_updateWindow();
+            gbn_log('GBN Initialized. Window size = 4.');
+        }
+
+        function gbn_updateWindow() {
+            const windowEl = document.getElementById('gbn_window');
+            if (windowEl) {
+                windowEl.style.left = `${(gbnState.senderBase - 1) * PACKET_SPACING - 5}px`;
+            }
+        }
+        
+        async function gbn_runScenario(scenario) {
+            if (gbnState.running) return;
+            gbnState.running = true;
+            gbn_reset();
+            
+            gbn_log(`--- Running Scenario: ${scenario.replace('_', ' ')} ---`);
+
+            const delay = (ms) => new Promise(res => setTimeout(res, ms));
+
+            for (let i = 1; i <= 8; i++) {
+                if (gbnState.nextSeqNum < gbnState.senderBase + GBN_WINDOW_SIZE) {
+                    gbn_log(`Sender: Sending packet ${gbnState.nextSeqNum}`);
+                    // CORRECTED: Use the static ID to find the packet
+                    const packet = document.getElementById(`gbn-pkt-${gbnState.nextSeqNum}`);
+                    // ADDED: Check if packet exists before using it
+                    if (packet) {
+                        packet.style.top = '100px';
+                    } else {
+                        continue; // Should not happen in this logic, but good practice
+                    }
+                    
+                    await delay(500);
+
+                    if (scenario === 'loss' && gbnState.nextSeqNum === 2) {
+                        gbn_log(`NETWORK: Oh no! Packet 2 is lost!`);
+                        packet.classList.add('packet-lost');
+                        gbnState.nextSeqNum++;
+                        continue;
+                    }
+
+                    gbn_log(`Receiver: Received packet ${gbnState.nextSeqNum}. Expecting ${gbnState.receiverExpected}.`);
+                    if (gbnState.nextSeqNum === gbnState.receiverExpected) {
+                        gbn_log(`Receiver: Packet ${gbnState.nextSeqNum} is correct. Sending ACK ${gbnState.receiverExpected + 1}.`);
+                        packet.classList.remove('packet-sent');
+                        packet.classList.add('packet-ack');
+                        gbnState.receiverExpected++;
+                        
+                        if (scenario === 'ack_loss' && gbnState.receiverExpected === 4) {
+                             gbn_log(`NETWORK: ACK 4 is lost! Sender won't receive it.`);
+                        } else {
+                             const ackNum = gbnState.receiverExpected;
+                             gbn_log(`Sender: Received cumulative ACK ${ackNum}. Sliding window.`);
+                             gbnState.senderBase = ackNum;
+                             gbn_updateWindow();
+                        }
+
+                    } else {
+                        gbn_log(`Receiver: Packet ${gbnState.nextSeqNum} is out of order. Discarding.`);
+                        packet.classList.add('packet-lost');
+                    }
+                    
+                    gbnState.nextSeqNum++;
+                    await delay(800);
+                }
+            }
+
+            if (scenario === 'loss' || scenario === 'ack_loss') {
+                const timeoutPacketNum = (scenario === 'loss') ? 2 : 3;
+                gbn_log(`Sender: Timer for packet ${timeoutPacketNum} expired!`);
+                // CORRECTED: Find the packet by its static ID
+                const timeoutPacket = document.getElementById(`gbn-pkt-${timeoutPacketNum}`);
+                if (timeoutPacket) {
+                    timeoutPacket.classList.add('packet-timeout');
+                }
+                await delay(1000);
+                
+                gbn_log(`Sender: GOING BACK. Retransmitting from packet ${gbnState.senderBase}...`);
+                for (let i = gbnState.senderBase; i < gbnState.nextSeqNum; i++) {
+                     // CORRECTED: Find by static ID. No need for complex lookups.
+                     const p = document.getElementById(`gbn-pkt-${i}`);
+                     if (p) {
+                        // Reset class list for retransmission
+                        p.className = 'packet packet-sent';
+                        p.style.top = '100px';
+                        gbn_log(`Sender: Re-sending packet ${i}`);
+                        await delay(500);
+                        p.classList.replace('packet-sent', 'packet-ack');
+                        gbn_log(`Receiver: Got packet ${i}, sending ACK ${i+1}`);
+                     }
+                }
+                gbnState.senderBase = gbnState.nextSeqNum;
+                gbn_updateWindow();
+                gbn_log(`--- Scenario Complete ---`);
+            }
+            gbnState.running = false;
+        }
+        
+        function gbn_reset() {
+            gbn_init();
+        }
+
+        // --- Selective Repeat ---
+        const srSender = document.getElementById('sr_sender_timeline');
+        const srReceiver = document.getElementById('sr_receiver_timeline');
+        const srLog = document.getElementById('sr-log');
+        const SR_WINDOW_SIZE = 4;
+        let srState = {};
+
+        function sr_log(message) {
+            srLog.innerHTML += `<div>> ${message}</div>`;
+            srLog.scrollTop = srLog.scrollHeight;
+        }
+
+        function sr_createPacket(id, timeline, type, text) {
+            const packet = document.createElement('div');
+            // CORRECTED: Use a static, unique ID
+            packet.id = `sr-pkt-${id}`;
+            packet.className = `packet ${type}`;
+            packet.innerHTML = `<span class="seq">${id}</span><span>${text}</span>`;
+            packet.style.left = `${(id-1) * PACKET_SPACING}px`;
+            packet.style.top = '20px';
+            timeline.appendChild(packet);
+            return packet;
+        }
+
+        function sr_init() {
+            srSender.innerHTML = '';
+            srReceiver.innerHTML = '';
+            srLog.innerHTML = '';
+            srState = {
+                senderBase: 1,
+                nextSeqNum: 1,
+                receiverBase: 1,
+                receiverBuffer: new Set(),
+                packets: [],
+                running: false
+            };
+            for(let i=1; i<=10; i++) {
+                srState.packets.push(sr_createPacket(i, srSender, 'packet-sent', 'Pkt'));
+            }
+            const s_window = document.createElement('div');
+            s_window.id = 'sr_sender_window';
+            s_window.className = 'window';
+            s_window.style.width = `${SR_WINDOW_SIZE * PACKET_SPACING - 10}px`;
+            srSender.appendChild(s_window);
+            const r_window = document.createElement('div');
+            r_window.id = 'sr_receiver_window';
+            r_window.className = 'window';
+            r_window.style.borderColor = '#22c55e';
+            r_window.style.width = `${SR_WINDOW_SIZE * PACKET_SPACING - 10}px`;
+            srReceiver.appendChild(r_window);
+            
+            sr_updateWindows();
+            sr_log('SR Initialized. Window size = 4.');
+        }
+        
+        function sr_updateWindows() {
+             const s_windowEl = document.getElementById('sr_sender_window');
+             if (s_windowEl) s_windowEl.style.left = `${(srState.senderBase - 1) * PACKET_SPACING - 5}px`;
+             const r_windowEl = document.getElementById('sr_receiver_window');
+             if (r_windowEl) r_windowEl.style.left = `${(srState.receiverBase - 1) * PACKET_SPACING - 5}px`;
+        }
+
+        async function sr_runScenario(scenario) {
+            if (srState.running) return;
+            srState.running = true;
+            sr_reset();
+            
+            sr_log(`--- Running Scenario: ${scenario.replace('_', ' ')} ---`);
+            const delay = (ms) => new Promise(res => setTimeout(res, ms));
+
+            for (let i = 1; i <= 5; i++) {
+                 if (srState.nextSeqNum < srState.senderBase + SR_WINDOW_SIZE) {
+                    sr_log(`Sender: Sending packet ${srState.nextSeqNum}`);
+                    // CORRECTED: Use static ID
+                    const packet = document.getElementById(`sr-pkt-${srState.nextSeqNum}`);
+                    if (!packet) continue;
+                    packet.style.top = '100px';
+                    
+                    await delay(500);
+
+                    if (scenario === 'loss' && srState.nextSeqNum === 2) {
+                        sr_log(`NETWORK: Packet 2 is lost!`);
+                        packet.classList.add('packet-lost');
+                        srState.nextSeqNum++;
+                        continue;
+                    }
+
+                    sr_log(`Receiver: Received packet ${srState.nextSeqNum}.`);
+                    const receivedNum = srState.nextSeqNum;
+                    
+                    if (receivedNum >= srState.receiverBase && receivedNum < srState.receiverBase + SR_WINDOW_SIZE) {
+                        sr_log(`Receiver: Packet ${receivedNum} is in window. Sending individual ACK ${receivedNum}.`);
+                        
+                        if (scenario === 'ack_loss' && receivedNum === 3) {
+                             sr_log(`NETWORK: ACK 3 is lost! Sender won't receive it.`);
+                        } else {
+                            const senderPacket = document.getElementById(`sr-pkt-${receivedNum}`);
+                            if(senderPacket) {
+                                senderPacket.classList.remove('packet-sent');
+                                senderPacket.classList.add('packet-ack');
+                            }
+                            sr_log(`Sender: Received ACK for packet ${receivedNum}.`);
+                        }
+
+                        if(receivedNum === srState.receiverBase) {
+                            sr_log(`Receiver: Packet ${receivedNum} is the expected base. Advancing window.`);
+                            srState.receiverBase++;
+                            while(srState.receiverBuffer.has(srState.receiverBase)) {
+                                srState.receiverBuffer.delete(srState.receiverBase);
+                                sr_log(`Receiver: Delivering buffered packet ${srState.receiverBase} and advancing window.`);
+                                document.getElementById(`sr-pkt-${srState.receiverBase}`)?.classList.replace('packet-buffered', 'packet-ack');
+                                srState.receiverBase++;
+                            }
+                            sr_updateWindows();
+                        } else {
+                            sr_log(`Receiver: Packet ${receivedNum} is out of order. Buffering it.`);
+                             packet.classList.remove('packet-sent');
+                             packet.classList.add('packet-buffered');
+                             srState.receiverBuffer.add(receivedNum);
+                        }
+                    } else {
+                         sr_log(`Receiver: Packet ${receivedNum} is outside window. Discarding.`);
+                         packet.classList.add('packet-lost');
+                    }
+
+                    const senderBasePacket = document.getElementById(`sr-pkt-${srState.senderBase}`);
+                    if(senderBasePacket && senderBasePacket.classList.contains('packet-ack')) {
+                        sr_log(`Sender: Base packet ${srState.senderBase} is ACKed. Sliding window.`);
+                        srState.senderBase++;
+                        sr_updateWindows();
+                    }
+                    
+                    srState.nextSeqNum++;
+                    await delay(800);
+                 }
+            }
+
+             if (scenario === 'loss' || scenario === 'ack_loss') {
+                const timeoutPacketNum = (scenario === 'loss') ? 2 : 3;
+                sr_log(`Sender: Timer for packet ${timeoutPacketNum} expired!`);
+                const timeoutPacket = document.getElementById(`sr-pkt-${timeoutPacketNum}`);
+                if(timeoutPacket) {
+                    timeoutPacket.classList.add('packet-timeout');
+                    await delay(1000);
+                
+                    sr_log(`Sender: SELECTIVELY retransmitting packet ${timeoutPacketNum}.`);
+                    timeoutPacket.className = 'packet packet-sent';
+                    timeoutPacket.style.top = '100px';
+                    await delay(500);
+                
+                    sr_log(`Receiver: Received retransmitted packet ${timeoutPacketNum}.`);
+                    if(scenario === 'loss') {
+                         timeoutPacket.classList.replace('packet-sent', 'packet-ack');
+                         sr_log(`Receiver: It was the expected base. Delivering it.`);
+                         srState.receiverBase++;
+                         // Deliver all buffered packets
+                         while(srState.receiverBuffer.has(srState.receiverBase)) {
+                            sr_log(`Receiver: Delivering buffered packet ${srState.receiverBase}...`);
+                            document.getElementById(`sr-pkt-${srState.receiverBase}`)?.classList.replace('packet-buffered', 'packet-ack');
+                            srState.receiverBuffer.delete(srState.receiverBase);
+                            srState.receiverBase++;
+                         }
+                    } else { // ack_loss
+                         timeoutPacket.classList.replace('packet-sent', 'packet-ack');
+                         sr_log(`Receiver: Already had it, sending ACK ${timeoutPacketNum} again.`);
+                    }
+                }
+                
+                sr_updateWindows();
+                sr_log(`--- Scenario Complete ---`);
+            }
+            srState.running = false;
+        }
+
+        function sr_reset() {
+            sr_init();
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            gbn_init();
+            sr_init();
+        });
+
+    </script>
+</body>
+</html>
+
